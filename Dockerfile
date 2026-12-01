@@ -7,7 +7,7 @@
 #
 # Two stages. The builder is a full Python image with uv, and everything that
 # installs, compiles or strips happens there. The runtime is distroless: glibc,
-# OpenSSL, CA certificates, a timezone database, and nothing else -- no shell,
+# OpenSSL, zlib, CA certificates, a timezone database, and nothing else -- no shell,
 # no package manager, no pip. The interpreter, its standard library and the
 # virtualenv are copied over, plus exactly the shared libraries the extension
 # modules we keep link against.
@@ -16,7 +16,7 @@
 # Dependabot reads FROM lines, and a rebuild on a base-image fix is what it is for.
 FROM ghcr.io/astral-sh/uv:0.13.10 AS uv
 
-FROM python:3.15-slim-bookworm AS builder
+FROM python:3.15-slim-trixie AS builder
 
 # binutils for strip; nothing else is installed into the image being built.
 RUN apt-get update -qq \
@@ -68,14 +68,14 @@ RUN cd /opt/venv/lib/python3.*/site-packages \
 # Everything the runtime takes from the builder, staged under the paths it
 # will occupy so one COPY places it: the shared libraries the kept extension
 # modules need beyond what distroless provides (glibc, libgcc, libstdc++,
-# OpenSSL), the interpreter, its shared library and its standard library. The
-# multiarch directory comes from the interpreter, so the arm64 build stages
-# arm64 libraries; the Python version comes from the base image, so nothing
-# below names it.
+# OpenSSL, zlib), the interpreter, its shared library and its standard
+# library. The multiarch directory comes from the interpreter, so the arm64
+# build stages arm64 libraries; the Python version comes from the base image,
+# so nothing below names it.
 RUN set -eu \
     && arch="$(python3 -c 'import sysconfig; print(sysconfig.get_config_var("MULTIARCH"))')" \
     && mkdir -p "/staging/usr/lib/${arch}" /staging/usr/local/bin /staging/usr/local/lib \
-    && for lib in libz.so.1 libbz2.so.1.0 liblzma.so.5 libffi.so.8 libuuid.so.1; do \
+    && for lib in libbz2.so.1.0 liblzma.so.5 libffi.so.8 libuuid.so.1 libmpdec.so.4; do \
          cp "/usr/lib/${arch}/${lib}" "/staging/usr/lib/${arch}/"; \
        done \
     && cp -a /usr/local/bin/python3 /usr/local/bin/python3.* /staging/usr/local/bin/ \
@@ -84,7 +84,7 @@ RUN set -eu \
     && cp -a /usr/local/lib/python3.* /staging/usr/local/lib/
 
 
-FROM gcr.io/distroless/cc-debian12:nonroot AS runtime
+FROM gcr.io/distroless/cc-debian13:nonroot AS runtime
 
 ARG VERSION=0.0.0
 LABEL org.opencontainers.image.title="pg-partsmith" \
@@ -93,7 +93,7 @@ LABEL org.opencontainers.image.title="pg-partsmith" \
       org.opencontainers.image.source="https://github.com/bedrock-python/pg-partsmith" \
       org.opencontainers.image.documentation="https://bedrock-python.github.io/pg-partsmith/guide/cli/" \
       org.opencontainers.image.licenses="Apache-2.0" \
-      org.opencontainers.image.base.name="gcr.io/distroless/cc-debian12:nonroot"
+      org.opencontainers.image.base.name="gcr.io/distroless/cc-debian13:nonroot"
 
 COPY --from=builder /staging/ /
 COPY --from=builder /opt/venv /opt/venv
