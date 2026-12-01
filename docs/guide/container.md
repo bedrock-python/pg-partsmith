@@ -22,7 +22,7 @@ docker run --rm \
 Two stages, and only the second one ships.
 
 The runtime base is [distroless](https://github.com/GoogleContainerTools/distroless)
-`cc-debian12`: glibc, OpenSSL, CA certificates, a timezone database, and nothing else.
+`cc-debian13`: glibc, OpenSSL, CA certificates, a timezone database, and nothing else.
 **No shell, no package manager, no pip.** Onto that go a Python 3.15 interpreter with a
 pruned standard library (no IDE, no Tk, no test suite, no REPL modules), one virtualenv
 installed from `uv.lock` — the versions the test suite ran against, never whatever the

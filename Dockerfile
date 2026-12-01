@@ -16,7 +16,7 @@
 # Dependabot reads FROM lines, and a rebuild on a base-image fix is what it is for.
 FROM ghcr.io/astral-sh/uv:0.13.10 AS uv
 
-FROM python:3.15-slim-bookworm AS builder
+FROM python:3.15-slim-trixie AS builder
 
 # binutils for strip; nothing else is installed into the image being built.
 RUN apt-get update -qq \
@@ -84,7 +84,7 @@ RUN set -eu \
     && cp -a /usr/local/lib/python3.* /staging/usr/local/lib/
 
 
-FROM gcr.io/distroless/cc-debian12:nonroot AS runtime
+FROM gcr.io/distroless/cc-debian13:nonroot AS runtime
 
 ARG VERSION=0.0.0
 LABEL org.opencontainers.image.title="pg-partsmith" \
@@ -93,7 +93,7 @@ LABEL org.opencontainers.image.title="pg-partsmith" \
       org.opencontainers.image.source="https://github.com/bedrock-python/pg-partsmith" \
       org.opencontainers.image.documentation="https://bedrock-python.github.io/pg-partsmith/guide/cli/" \
       org.opencontainers.image.licenses="Apache-2.0" \
-      org.opencontainers.image.base.name="gcr.io/distroless/cc-debian12:nonroot"
+      org.opencontainers.image.base.name="gcr.io/distroless/cc-debian13:nonroot"
 
 COPY --from=builder /staging/ /
 COPY --from=builder /opt/venv /opt/venv

@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 1.11.1 — the image is built on Debian 13
+
+The container image was built on Debian 12, and its runtime base,
+`gcr.io/distroless/cc-debian12`, still ships the `libssl3` that CVE-2026-84782 describes.
+
+**What changes:** the image is built with `python:3.15-slim-trixie` and runs on
+`gcr.io/distroless/cc-debian13`, whose OpenSSL carries the fix. The library and the command
+line are the same.
+
+**What to check:** an image of your own built `FROM` this one that copies in compiled files,
+such as a hook binary or its shared libraries, now runs them on Debian 13.
+
 ## [1.11.0](https://github.com/bedrock-python/pg-partsmith/compare/pg-partsmith-v1.10.0...pg-partsmith-v1.11.0) (2026-11-23)
 
 
