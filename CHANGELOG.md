@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.11.1](https://github.com/bedrock-python/pg-partsmith/compare/pg-partsmith-v1.11.0...pg-partsmith-v1.11.1) (2026-12-01)
+
+
+### Bug Fixes
+
+* the image is built on Debian 13, which carries the libssl3 fix ([#156](https://github.com/bedrock-python/pg-partsmith/issues/156)) ([5c31c26](https://github.com/bedrock-python/pg-partsmith/commit/5c31c26453a5772414b1d156cdc2ffd52eb0cb01))
+
 ## 1.11.1 — the image is built on Debian 13
 
 The container image was built on Debian 12, and its runtime base,
