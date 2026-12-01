@@ -7,7 +7,7 @@
 #
 # Two stages. The builder is a full Python image with uv, and everything that
 # installs, compiles or strips happens there. The runtime is distroless: glibc,
-# OpenSSL, CA certificates, a timezone database, and nothing else -- no shell,
+# OpenSSL, zlib, CA certificates, a timezone database, and nothing else -- no shell,
 # no package manager, no pip. The interpreter, its standard library and the
 # virtualenv are copied over, plus exactly the shared libraries the extension
 # modules we keep link against.
@@ -68,14 +68,14 @@ RUN cd /opt/venv/lib/python3.*/site-packages \
 # Everything the runtime takes from the builder, staged under the paths it
 # will occupy so one COPY places it: the shared libraries the kept extension
 # modules need beyond what distroless provides (glibc, libgcc, libstdc++,
-# OpenSSL), the interpreter, its shared library and its standard library. The
-# multiarch directory comes from the interpreter, so the arm64 build stages
-# arm64 libraries; the Python version comes from the base image, so nothing
-# below names it.
+# OpenSSL, zlib), the interpreter, its shared library and its standard
+# library. The multiarch directory comes from the interpreter, so the arm64
+# build stages arm64 libraries; the Python version comes from the base image,
+# so nothing below names it.
 RUN set -eu \
     && arch="$(python3 -c 'import sysconfig; print(sysconfig.get_config_var("MULTIARCH"))')" \
     && mkdir -p "/staging/usr/lib/${arch}" /staging/usr/local/bin /staging/usr/local/lib \
-    && for lib in libz.so.1 libbz2.so.1.0 liblzma.so.5 libffi.so.8 libuuid.so.1; do \
+    && for lib in libbz2.so.1.0 liblzma.so.5 libffi.so.8 libuuid.so.1 libmpdec.so.4; do \
          cp "/usr/lib/${arch}/${lib}" "/staging/usr/lib/${arch}/"; \
        done \
     && cp -a /usr/local/bin/python3 /usr/local/bin/python3.* /staging/usr/local/bin/ \

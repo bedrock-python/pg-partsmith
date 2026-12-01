@@ -19,10 +19,15 @@ pytestmark = pytest.mark.e2e
 REPOSITORY = "https://github.com/bedrock-python/pg-partsmith"
 
 # The shell step CI used to run, as a test: every extension module the image
-# keeps loads, and the base holds what they need at runtime.
+# keeps loads, and the base holds what they need at runtime. The standard
+# library's are imported by their own names: `import decimal` succeeds without
+# `_decimal`, on the pure Python copy.
 CLOSURE = """
-import bz2, hashlib, lzma, os, ssl, uuid, zlib, zoneinfo
+import importlib, os, pathlib, ssl, sys, zoneinfo
 import asyncpg, greenlet, pydantic_core, sqlalchemy, typer, yaml
+dynload = next(pathlib.Path(p) for p in sys.path if p.endswith("lib-dynload"))
+for extension in sorted(dynload.glob("*.so")):
+    importlib.import_module(extension.name.partition(".")[0])
 assert os.getuid() == 65532, os.getuid()
 assert not os.path.exists("/bin/sh"), "a shell got in"
 assert ssl.create_default_context().cert_store_stats()["x509_ca"] > 0, "no CA certificates"
