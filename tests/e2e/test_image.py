@@ -21,9 +21,11 @@ REPOSITORY = "https://github.com/bedrock-python/pg-partsmith"
 # The shell step CI used to run, as a test: every extension module the image
 # keeps loads, and the base holds what they need at runtime. The standard
 # library's are imported by their own names: `import decimal` succeeds without
-# `_decimal`, on the pure Python copy.
+# `_decimal`, on the pure Python copy. The loop only sees the files that are
+# there, so the ones the image carries a library for are also named.
 CLOSURE = """
 import importlib, os, pathlib, ssl, sys, zoneinfo
+import _bz2, _ctypes, _decimal, _hashlib, _lzma, _uuid, zlib
 import asyncpg, greenlet, pydantic_core, sqlalchemy, typer, yaml
 dynload = next(pathlib.Path(p) for p in sys.path if p.endswith("lib-dynload"))
 for extension in sorted(dynload.glob("*.so")):
