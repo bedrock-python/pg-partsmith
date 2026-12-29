@@ -19,6 +19,7 @@ from pg_partsmith.sync.repositories import PostgresPartitionRepository
 from pg_partsmith.sync.service import PartitionLifecycleService
 from pg_partsmith.topology import RangeBounds
 from pg_partsmith.utils import qualify
+from tests.integration.drivers import sync_driver_url
 from tests.integration.nested_support import drops_at_once
 
 pytestmark = pytest.mark.integration
@@ -26,10 +27,7 @@ pytestmark = pytest.mark.integration
 
 def _create_sync_engine(postgres_container: PostgresContainer, session_timezone: str | None = None) -> Engine:
     """Create a sync engine, optionally pinning the default session TimeZone."""
-    url = postgres_container.get_connection_url()
-    if "://" in url:
-        _, rest = url.split("://", 1)
-        url = f"postgresql+psycopg2://{rest}"
+    url = sync_driver_url(postgres_container.get_connection_url())
 
     engine = create_engine(url, echo=False, pool_pre_ping=True)
     if session_timezone is not None:

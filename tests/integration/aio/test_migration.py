@@ -39,6 +39,7 @@ from tests.integration.aio.support import (
     scalar,
     table_comment,
 )
+from tests.integration.drivers import async_driver_url
 from tests.integration.nested_support import (
     IDENTITY_TABLE_DDL,
     MONTHLY_TABLE_DDL,
@@ -1242,10 +1243,7 @@ async def test__unpartition__a_later_identity_refuses__the_first_sequence_never_
 
 def _one_connection_engine(postgres_container: PostgresContainer) -> AsyncEngine:
     """An engine with a single connection, so the caller and the library share a backend."""
-    url = postgres_container.get_connection_url()
-    if "://" in url:
-        _, rest = url.split("://", 1)
-        url = f"postgresql+asyncpg://{rest}"
+    url = async_driver_url(postgres_container.get_connection_url())
     return create_async_engine(url, echo=False, pool_size=1, max_overflow=0)
 
 

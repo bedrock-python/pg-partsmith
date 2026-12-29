@@ -20,6 +20,7 @@ from pg_partsmith.boundaries import TimeBoundaries
 from pg_partsmith.entities import PartitionGranularity, Period, TablePartitionConfig
 from pg_partsmith.topology import RangeBounds
 from pg_partsmith.utils import qualify
+from tests.integration.drivers import async_driver_url
 from tests.integration.nested_support import drops_at_once
 
 pytestmark = pytest.mark.integration
@@ -27,10 +28,7 @@ pytestmark = pytest.mark.integration
 
 def _create_async_engine(postgres_container: PostgresContainer, session_timezone: str | None = None) -> AsyncEngine:
     """Create an async engine, optionally pinning the default session TimeZone."""
-    url = postgres_container.get_connection_url()
-    if "://" in url:
-        _, rest = url.split("://", 1)
-        url = f"postgresql+asyncpg://{rest}"
+    url = async_driver_url(postgres_container.get_connection_url())
 
     engine = create_async_engine(url, echo=False, pool_pre_ping=True)
     if session_timezone is not None:

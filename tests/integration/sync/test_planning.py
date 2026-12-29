@@ -491,11 +491,12 @@ def _foreign_leaf(
     remote = f"{metrics_table}_remote{suffix}"
     leaf = f"{metrics_table}{suffix}"
     with sync_db_engine.begin() as conn:
+        port = (conn.execute(text("SELECT current_setting('port')"))).scalar_one()
         conn.execute(text("CREATE EXTENSION IF NOT EXISTS postgres_fdw"))
         conn.execute(
             text(
                 f"CREATE SERVER {server} FOREIGN DATA WRAPPER postgres_fdw "
-                f"OPTIONS (host 'localhost', dbname '{postgres_container.dbname}', port '5432')"
+                f"OPTIONS (host 'localhost', dbname '{postgres_container.dbname}', port '{port}')"
             )
         )
         conn.execute(

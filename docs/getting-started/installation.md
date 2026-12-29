@@ -6,7 +6,7 @@
 |---|---|
 | Python | 3.11 or newer |
 | PostgreSQL | 15 or newer — the integration suite runs on 15 through 18 |
-| SQLAlchemy | 2.x, with `asyncpg` for the async API or `psycopg2` for the sync one |
+| SQLAlchemy | 2.0 or 2.1, with `asyncpg` or `psycopg` 3 for the async API, `psycopg2` or `psycopg` 3 for the sync one |
 | Privileges | ownership of the partitioned table (to create, attach, detach and drop partitions), and under `expire=truncate` the `TRUNCATE` privilege on every partition it empties and the leaves below, which their owner has; owning the parent does not give it on partitions another role created; no superuser |
 
 ## Install
@@ -35,8 +35,8 @@ Everything ships twice, with identical names and behaviour:
 
 | | Package | Engine | Driver |
 |---|---|---|---|
-| async | `pg_partsmith.aio` | `sqlalchemy.ext.asyncio.AsyncEngine` | `asyncpg` |
-| sync | `pg_partsmith.sync` | `sqlalchemy.Engine` | `psycopg2` |
+| async | `pg_partsmith.aio` | `sqlalchemy.ext.asyncio.AsyncEngine` | `asyncpg` or `psycopg` 3 |
+| sync | `pg_partsmith.sync` | `sqlalchemy.Engine` | `psycopg2` or `psycopg` 3 |
 
 The configuration, schemes, policies and plans live in the top-level `pg_partsmith`
 package and are shared. The documentation shows the async form; drop the `await` and swap
@@ -89,6 +89,11 @@ the import for the sync one.
     transaction and attached in another, and `DETACH … CONCURRENTLY` cannot run inside a
     transaction block at all. The service therefore needs an *engine* it can take
     connections from, never a `Session` you are in the middle of.
+
+!!! note "psycopg 3"
+    `postgresql+psycopg://` works with both `create_async_engine` and `create_engine`, so one
+    driver covers both APIs. On Windows its async side needs a selector event loop: psycopg
+    refuses to connect on the default `ProactorEventLoop`.
 
 ## Connection pool
 
