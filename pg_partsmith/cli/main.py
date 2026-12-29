@@ -71,9 +71,10 @@ else:
 _DATABASE_ERRORS: tuple[type[Exception], ...] = (SQLAlchemyError, OSError, *_DRIVER_ERRORS)
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Callable, Sequence
 
     from pg_partsmith.aio import PartitionLifecycleHooks
+    from pg_partsmith.entities import TablePartitionConfig
 
 logger = logging.getLogger("pg_partsmith.cli")
 
@@ -431,11 +432,12 @@ def _execute(invocation: _Invocation) -> ExitCode:
         format="%(levelname)s %(name)s: %(message)s",
     )
     try:
+        run = _read(invocation)
         # A Runner with a loop factory rather than asyncio.run: the process is left
         # with the current-loop state it had, which matters to a program that
         # embeds main() next to a loop of its own, and to a test session.
-        with asyncio.Runner(loop_factory=asyncio.new_event_loop) as runner:
-            result = runner.run(_supervised(invocation))
+        with asyncio.Runner(loop_factory=_loop_factory(run.dsn)) as runner:
+            result = runner.run(_supervised(invocation, run))
     except (ConfigError, InvalidPartitionConfigError, PlanConfigMismatchError) as exc:
         return _failed(str(exc), ExitCode.CONFIG)
     except LockAcquisitionError as exc:
@@ -507,7 +509,18 @@ _STOP_SIGNALS: dict[int, tuple[str, ExitCode]] = {
 }
 
 
-async def _supervised(invocation: _Invocation) -> CommandResult:
+def _loop_factory(dsn: str) -> Callable[[], asyncio.AbstractEventLoop]:
+    """The event loop the DSN's driver can run on.
+
+    psycopg refuses the ``ProactorEventLoop``, which is what Windows gives by
+    default. Every other driver gets the platform's own choice, and Python
+    hooks with it: a selector loop on Windows cannot start a subprocess.
+    """
+    driver = dsn.partition("://")[0].partition("+")[2]
+    return asyncio.SelectorEventLoop if driver in {"psycopg", "psycopg_async"} else asyncio.new_event_loop
+
+
+async def _supervised(invocation: _Invocation, run: _Run) -> CommandResult:
     """Run the command, with a stop signal turned into a cancellation that cleans up.
 
     ``SIGTERM`` is what a pod is sent at its deadline, and Python's default for
@@ -541,7 +554,7 @@ async def _supervised(invocation: _Invocation) -> CommandResult:
             break
         installed.append(signum)
     try:
-        return await _run(invocation)
+        return await _run(invocation, run)
     except asyncio.CancelledError:
         if received:
             raise _StopSignalError(received[0]) from None
@@ -551,13 +564,26 @@ async def _supervised(invocation: _Invocation) -> CommandResult:
             loop.remove_signal_handler(signum)
 
 
-async def _run(invocation: _Invocation) -> CommandResult:
-    """Read the document, bring up the engine, and dispatch one command."""
+@dataclass(frozen=True, slots=True)
+class _Run:
+    """What an invocation comes to once its document is read: known before there is a loop."""
+
+    document: PartitionsDocument
+    configs: Sequence[TablePartitionConfig]
+    dsn: str
+
+
+def _read(invocation: _Invocation) -> _Run:
+    """Read the document, and settle which tables and which database it is about."""
     document = load_document(invocation.config)
     _check_python_hooks(document, invocation.config)
     configs = select_configs(document, invocation.tables)
-    dsn = resolve_dsn(document, override=invocation.dsn)
+    return _Run(document=document, configs=configs, dsn=resolve_dsn(document, override=invocation.dsn))
 
+
+async def _run(invocation: _Invocation, run: _Run) -> CommandResult:
+    """Bring up the engine, and dispatch one command."""
+    document, configs, dsn = run.document, run.configs, run.dsn
     engine = create_async_engine(async_url(dsn), connect_args=asyncpg_connect_args(dsn))
     try:
         try:

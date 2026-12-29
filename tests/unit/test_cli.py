@@ -8,6 +8,7 @@ import io
 import json
 import re
 import signal
+import subprocess
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
@@ -1242,3 +1243,32 @@ def test__main__survives_a_console_that_cannot_show_an_em_dash(monkeypatch: pyte
     assert code == ExitCode.OK
     assert sys.stdout.errors == "backslashreplace"
     assert b"events \\u2014 ok" in raw.getvalue()
+
+
+def test__main__psycopg_dsn__reaches_the_server_on_the_platforms_default_loop(tmp_path: Path) -> None:
+    """psycopg refuses the loop Windows gives by default, so the command picks one it accepts.
+
+    A process of its own: the test session swaps the Windows event loop policy,
+    and an in-process run would never see the default.
+    """
+    # Arrange
+    pytest.importorskip("psycopg")
+    config = _write(tmp_path, "partitions.json", json.dumps(DOCUMENT))
+    entry_point = "import sys; from pg_partsmith.console import main; sys.exit(main())"
+    command = [sys.executable, "-c", entry_point, "plan", "-c", str(config)]
+
+    # Act
+    done = subprocess.run(  # noqa: S603 - our own command
+        [*command, "--dsn", "postgresql+psycopg://nobody:nobody@127.0.0.1:1/none"],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=60,
+        check=False,
+    )
+
+    # Assert
+    assert done.returncode == ExitCode.CONNECTION
+    assert "EventLoop" not in done.stderr
+    assert "connection failed" in done.stderr
