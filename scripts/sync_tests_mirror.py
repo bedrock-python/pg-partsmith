@@ -56,6 +56,7 @@ RULES: list[tuple[str, str]] = [
     (r"\bcreate_async_engine\b", "create_engine"),
     (r"_create_async_engine\b", "_create_sync_engine"),
     (r"postgresql\+asyncpg://", "postgresql+psycopg2://"),
+    (r"\basync_driver_url\b", "sync_driver_url"),
     (r"an async engine", "a sync engine"),
     (r"\bAsyncEngine\b", "Engine"),
     (r"\bAsyncSession\b", "Session"),

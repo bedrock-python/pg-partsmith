@@ -23,6 +23,7 @@ from testcontainers.postgres import PostgresContainer
 from testcontainers.redis import RedisContainer
 
 from tests.integration.aio.builder import PartitioningScenarioBuilder
+from tests.integration.drivers import async_driver_url, sync_driver_url
 from tests.integration.sync.builder import PartitioningScenarioBuilder as SyncPartitioningScenarioBuilder
 
 # freeze_time walks every loaded module's attributes to find the datetimes to
@@ -177,10 +178,7 @@ def redis_url(request: pytest.FixtureRequest) -> str:
 @pytest_asyncio.fixture
 async def db_engine(postgres_container: PostgresContainer) -> AsyncGenerator[AsyncEngine, None]:
     """Create async database engine for testing."""
-    url = postgres_container.get_connection_url()
-    if "://" in url:
-        _, rest = url.split("://", 1)
-        url = f"postgresql+asyncpg://{rest}"
+    url = async_driver_url(postgres_container.get_connection_url())
 
     engine = create_async_engine(url, echo=False, pool_pre_ping=True)
     yield engine
@@ -205,10 +203,7 @@ def sync_db_session(sync_db_engine: Engine) -> Generator[Session, None, None]:
 @pytest.fixture
 def sync_db_engine(postgres_container: PostgresContainer) -> Generator[Engine, None, None]:
     """Create sync database engine for testing."""
-    url = postgres_container.get_connection_url()
-    if "://" in url:
-        _, rest = url.split("://", 1)
-        url = f"postgresql+psycopg2://{rest}"
+    url = sync_driver_url(postgres_container.get_connection_url())
 
     engine = create_engine(url, echo=False, pool_pre_ping=True)
     yield engine

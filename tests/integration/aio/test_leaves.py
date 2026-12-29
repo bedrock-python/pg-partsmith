@@ -109,11 +109,12 @@ async def reader(db_engine: AsyncEngine) -> AsyncGenerator[str, None]:
 async def loopback(db_engine: AsyncEngine, postgres_container: PostgresContainer) -> AsyncGenerator[str, None]:
     """A postgres_fdw server pointing back at this very database."""
     server = f"loop_{uuid4().hex[:8]}"
+    port = await scalar(db_engine, "SELECT current_setting('port')")
     await exec_sql(db_engine, "CREATE EXTENSION IF NOT EXISTS postgres_fdw")
     await exec_sql(
         db_engine,
         f"CREATE SERVER {server} FOREIGN DATA WRAPPER postgres_fdw "
-        f"OPTIONS (host 'localhost', dbname '{postgres_container.dbname}', port '5432')",
+        f"OPTIONS (host 'localhost', dbname '{postgres_container.dbname}', port '{port}')",
     )
     await exec_sql(
         db_engine,

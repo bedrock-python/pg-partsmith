@@ -21,6 +21,7 @@ from pg_partsmith.plan import FindingReason
 from pg_partsmith.sync.hooks import BasePartitionLifecycleHooks
 from pg_partsmith.sync.metadata import PostgresMetadataProvider
 from pg_partsmith.sync.repositories import PostgresPartitionRepository
+from tests.integration.drivers import sync_driver_url
 from tests.integration.nested_support import (
     IDENTITY_TABLE_DDL,
     MONTHLY_TABLE_DDL,
@@ -951,10 +952,7 @@ def test__unpartition__a_later_identity_refuses__the_first_sequence_never_moved(
 
 def _one_connection_engine(postgres_container: PostgresContainer) -> Engine:
     """An engine with a single connection, so the caller and the library share a backend."""
-    url = postgres_container.get_connection_url()
-    if "://" in url:
-        _, rest = url.split("://", 1)
-        url = f"postgresql+psycopg2://{rest}"
+    url = sync_driver_url(postgres_container.get_connection_url())
     return create_engine(url, echo=False, pool_size=1, max_overflow=0)
 
 

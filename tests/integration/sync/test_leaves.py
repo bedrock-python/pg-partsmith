@@ -102,11 +102,12 @@ def reader(sync_db_engine: Engine) -> Generator[str, None]:
 def loopback(sync_db_engine: Engine, postgres_container: PostgresContainer) -> Generator[str, None]:
     """A postgres_fdw server pointing back at this very database."""
     server = f"loop_{uuid4().hex[:8]}"
+    port = scalar(sync_db_engine, "SELECT current_setting('port')")
     exec_sql(sync_db_engine, "CREATE EXTENSION IF NOT EXISTS postgres_fdw")
     exec_sql(
         sync_db_engine,
         f"CREATE SERVER {server} FOREIGN DATA WRAPPER postgres_fdw "
-        f"OPTIONS (host 'localhost', dbname '{postgres_container.dbname}', port '5432')",
+        f"OPTIONS (host 'localhost', dbname '{postgres_container.dbname}', port '{port}')",
     )
     exec_sql(
         sync_db_engine,
