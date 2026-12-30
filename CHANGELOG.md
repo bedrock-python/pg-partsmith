@@ -5,6 +5,30 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 1.11.3 — planned windows line up with the partitions that exist
+
+Three cases in which the planner worked with a window that did not match the table.
+
+**A midnight the clocks move over.** This concerns daily calendars in zones that change
+their clocks at midnight: `Africa/Cairo`, `America/Havana`, `America/Santiago`,
+`Asia/Beirut`, `Atlantic/Azores` and their aliases. The partitions of the two days around
+the change were not recognised as the ones the calendar asks for, so while they were in the
+create-ahead range every run reported them as `range_overlap`. In Havana and on the Azores,
+where one midnight a year comes twice, there was more to it: PostgreSQL reads a bound such as
+`'2025-11-02'` as the second midnight and the library took the first, so the day that ends
+there was `unmanaged_partition` and never expired. Existing partitions need no change: their
+bounds were right, and the next run recognises them.
+
+**A step that was raised.** When `NumericBoundaries.step` grew on a table with
+`CreateNextIf`, the next partition was counted from the start of the last small one:
+after `[900, 1000)`, a step of 1000 gave `[1900, 2900)` and left ids 1000 to 1899 with no
+partition. It is now `[1000, 2000)`. Before you upgrade, look for such a partition if you
+have raised the step.
+
+**A detached partition whose window is partly taken.** When retention grew and wanted a
+detached partition back, but another partition already covered part of its window, every run
+tried to attach it and failed. It is now reported as `range_overlap` and kept detached.
+
 ## [1.11.2](https://github.com/bedrock-python/pg-partsmith/compare/pg-partsmith-v1.11.1...pg-partsmith-v1.11.2) (2026-12-29)
 
 

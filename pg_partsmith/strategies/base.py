@@ -7,7 +7,7 @@ from abc import ABC, abstractmethod
 from datetime import UTC, datetime, tzinfo
 from typing import TYPE_CHECKING, ClassVar
 
-from pg_partsmith.partition_bounds import parse_boundary_literal
+from pg_partsmith.partition_bounds import local_instant, parse_boundary_literal
 from pg_partsmith.periods import Period
 from pg_partsmith.utils import timezone_name
 
@@ -82,8 +82,13 @@ class BasePeriodCalculator(ABC):
         ``Period.to_datetime`` pins UTC; a calculator working in a business
         timezone means the same calendar period starts at a different instant,
         which is what a boundary codec has to encode.
+
+        Where the clocks go back at midnight (Havana, the Azores) one midnight a
+        year happens twice. A calendar literal means the later one to PostgreSQL,
+        so that is where the period starts; a codec encodes the earlier one.
         """
-        return period.to_datetime().replace(tzinfo=self._tz)
+        start = period.to_datetime().replace(tzinfo=self._tz)
+        return start if self._boundary_codec is not None else local_instant(start, self._tz)
 
     def decode_boundary(self, literal: str) -> datetime | None:
         """Return the instant a catalog boundary literal stands for, or None.
@@ -118,10 +123,20 @@ class BasePeriodCalculator(ABC):
         return datetime.now(self._tz)
 
     def _local(self, instant: datetime) -> datetime:
-        """Express an instant in the calculator's timezone (naive values are read as UTC)."""
+        """Express an instant in the calculator's timezone (naive values are read as UTC).
+
+        Between the two midnights of a day that has two, the local date is
+        already the new one while PostgreSQL still routes rows to the old one;
+        such an instant is given as the last moment of the old day.
+        """
         if instant.tzinfo is None:
             instant = instant.replace(tzinfo=UTC)
-        return instant.astimezone(self._tz)
+        local = instant.astimezone(self._tz)
+        if self._boundary_codec is None:
+            midnight = local.replace(hour=0, minute=0, second=0, microsecond=0, fold=0)
+            if local.astimezone(UTC) < local_instant(midnight, self._tz).astimezone(UTC):
+                return midnight - datetime.resolution
+        return local
 
     @abstractmethod
     def period_at(self, instant: datetime) -> Period:

@@ -421,6 +421,18 @@ class _Planner:
                     continue
                 wanted = self._reattachable_window(level, orphan, occupied, cursor_window, boundaries)
                 if wanted is not None:
+                    blocking = [m for m in members if m.overlaps(wanted)]
+                    if blocking:
+                        # Neither attached, which PostgreSQL would refuse, nor
+                        # dropped: retention still wants the rows it holds.
+                        names = ", ".join(sorted(m.node.name for m in blocking))
+                        self._record(
+                            orphan.name,
+                            FindingReason.RANGE_OVERLAP,
+                            f"{orphan.name} is detached and retention wants {boundaries.describe(wanted)} back, but "
+                            f"{names} already covers part of it, so it cannot be re-attached; it is kept detached.",
+                        )
+                        continue
                     consumed.add(orphan.name)
                     occupied.add(wanted)
                     self.attaches.append(self._reattach(level, node, orphan, wanted))

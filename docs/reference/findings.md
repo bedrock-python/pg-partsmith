@@ -22,7 +22,7 @@ issues too, with the exception's name in front of the message.
 | `name_unusable` | WARNING | The name the scheme produces is taken by a relation with other bounds, or over 63 bytes. | Rename the stray relation; shorten names. |
 | `default_holds_rows` | WARNING | A DEFAULT sibling holds rows belonging to a hash or list member being attached. | Move the rows out by hand. |
 | `unconvergeable` | WARNING | A partition could not be created because part of its subtree could not be planned. | Read the findings on the subtree. |
-| `range_overlap` | WARNING | A wanted window overlaps a partition the library does not own. | Decide about that partition by hand. |
+| `range_overlap` | WARNING | A window to create or to re-attach overlaps a partition that is not that window. | Decide about that partition by hand. |
 | `unmanaged_partition` | INFO | An attached partition whose bounds are not on the grid; never detached, dropped or counted. | Nothing, unless it should be managed — then align its bounds. |
 | `unreadable_bound` | WARNING | A bound the level's axis cannot read; never pruned. | Check the codec and the key. |
 | `unbounded_partition` | INFO | A partition open on one side (`MINVALUE`/`MAXVALUE`); never pruned. | Nothing. |
