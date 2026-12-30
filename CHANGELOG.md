@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 1.11.4 — a DSN with application_name, connect_timeout or channel_binding
+
+A `postgresql://` DSN carrying one of libpq's parameters outside the TLS ones crashed the
+CLI before it connected: `TypeError: connect() got an unexpected keyword argument
+'channel_binding'`. `application_name`, `options` and `connect_timeout` reach asyncpg now.
+`channel_binding=prefer` and `disable` connect without it. `channel_binding=require` exits
+`4` with a message, because asyncpg does not support channel binding and dropping the
+requirement quietly would not be safe.
+
 ## [1.11.3](https://github.com/bedrock-python/pg-partsmith/compare/pg-partsmith-v1.11.2...pg-partsmith-v1.11.3) (2026-12-30)
 
 

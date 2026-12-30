@@ -225,26 +225,54 @@ def test__async_url__a_dsn_naming_its_driver__is_left_exactly_as_it_is() -> None
     assert async_url("not a url") == "not a url"
 
 
-def test__async_url__libpq_tls_parameters__leave_the_url_and_the_rest_stays_as_written() -> None:
+def test__async_url__libpq_parameters__leave_the_url_and_the_rest_stays_as_written() -> None:
     # Arrange
-    dsn = "postgresql://app@db/app?application_name=x&sslmode=verify-full&sslrootcert=/ca.pem&options=-c%20a%3Db"
+    dsn = (
+        "postgresql://app@db/app?passfile=/a%20b&sslmode=verify-full&sslrootcert=/ca.pem&application_name=x"
+        "&connect_timeout=5&channel_binding=prefer&options=-c%20a%3Db&target_session_attrs=any"
+    )
 
     # Act / Assert
-    assert async_url(dsn) == "postgresql+asyncpg://app@db/app?application_name=x&options=-c%20a%3Db"
+    assert async_url(dsn) == "postgresql+asyncpg://app@db/app?passfile=/a%20b&target_session_attrs=any"
     assert async_url("postgresql://app@db/app?sslmode=require") == "postgresql+asyncpg://app@db/app"
 
 
-def test__asyncpg_connect_args__carries_the_tls_parameters_in_a_dsn_asyncpg_parses() -> None:
+def test__asyncpg_connect_args__carries_the_parameters_in_a_dsn_asyncpg_parses() -> None:
     # Arrange
-    dsn = "postgresql://app:s3cr%40t@db:5432/app?sslmode=verify-full&connect_timeout=5&sslrootcert=/ca.pem"
+    dsn = (
+        "postgresql://app:s3cr%40t@db:5432/app?sslmode=verify-full&connect_timeout=5&sslrootcert=/ca.pem"
+        "&application_name=cron&options=-c%20a%3Db&channel_binding=prefer"
+    )
 
     # Act / Assert
-    assert asyncpg_connect_args(dsn) == {"dsn": "postgresql://?sslmode=verify-full&sslrootcert=/ca.pem"}
+    assert asyncpg_connect_args(dsn) == {
+        "dsn": "postgresql://?sslmode=verify-full&sslrootcert=/ca.pem&application_name=cron&options=-c%20a%3Db",
+        "timeout": 5,
+    }
+
+
+@pytest.mark.parametrize("value", ["0", "-1"])
+def test__asyncpg_connect_args__a_connect_timeout_that_waits_forever__is_no_timeout(value: str) -> None:
+    # Act / Assert
+    assert asyncpg_connect_args(f"postgresql://app@db/app?connect_timeout={value}") == {"timeout": None}
+
+
+@pytest.mark.parametrize(
+    ("query", "said"),
+    [
+        ("sslmode=require&channel_binding=require", "does not support channel binding"),
+        ("connect_timeout=5s", "'5s', not a whole number"),
+    ],
+)
+def test__asyncpg_connect_args__what_asyncpg_cannot_do__is_refused_by_name(query: str, said: str) -> None:
+    # Act / Assert
+    with pytest.raises(ConfigError, match=re.escape(said)):
+        asyncpg_connect_args(f"postgresql://app@db/app?{query}")
 
 
 def test__asyncpg_connect_args__nothing_to_carry__is_empty() -> None:
-    # Act / Assert -- no TLS parameters, and a DSN that names its own driver keeps its own
-    assert asyncpg_connect_args("postgresql://app@db/app?application_name=x") == {}
+    # Act / Assert -- no libpq parameters, and a DSN that names its own driver keeps its own
+    assert asyncpg_connect_args("postgresql://app@db/app?target_session_attrs=any") == {}
     assert asyncpg_connect_args("postgresql+asyncpg://app@db/app?ssl=require") == {}
     assert (
         async_url("postgresql+asyncpg://app@db/app?sslmode=require")
