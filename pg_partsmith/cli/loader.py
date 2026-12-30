@@ -131,12 +131,14 @@ def _dsn_from_file() -> str | None:
         raise ConfigError(msg) from exc
 
 
-# libpq's TLS parameters. asyncpg reads every one of them the way libpq does,
-# but only from a DSN it parses itself: SQLAlchemy hands the parameters of its
-# URL to asyncpg.connect() as keywords, and asyncpg has no keyword by these
-# names -- a DSN copied from psql with ?sslmode=require failed with a TypeError.
-_LIBPQ_TLS_PARAMETERS = frozenset(
+# libpq's parameters that asyncpg reads the way libpq does, but only from a DSN
+# it parses itself: SQLAlchemy hands the parameters of its URL to
+# asyncpg.connect() as keywords, and asyncpg has no keyword by these names -- a
+# DSN copied from psql with ?sslmode=require failed with a TypeError.
+_READ_BY_ASYNCPG = frozenset(
     {
+        "application_name",
+        "options",
         "sslmode",
         "sslcert",
         "sslkey",
@@ -149,6 +151,11 @@ _LIBPQ_TLS_PARAMETERS = frozenset(
     }
 )
 
+# Two more that asyncpg does not read from anywhere under libpq's names.
+_CONNECT_TIMEOUT = "connect_timeout"
+_CHANNEL_BINDING = "channel_binding"
+_LIBPQ_PARAMETERS = _READ_BY_ASYNCPG | {_CONNECT_TIMEOUT, _CHANNEL_BINDING}
+
 
 def async_url(dsn: str) -> str:
     """The DSN with an async driver named, since that is what the CLI drives.
@@ -156,7 +163,7 @@ def async_url(dsn: str) -> str:
     ``postgresql://…`` means psycopg2 to SQLAlchemy, which cannot be driven
     asynchronously; a DSN that already names its driver is left exactly as it
     is, so ``postgresql+psycopg://`` keeps working for whoever installed it.
-    libpq's TLS parameters leave the URL on the way, for
+    libpq's own parameters leave the URL on the way, for
     :func:`asyncpg_connect_args` to hand to asyncpg.
     """
     rewritten = _asyncpg_rewrite(dsn)
@@ -167,21 +174,63 @@ def async_url(dsn: str) -> str:
 
 
 def asyncpg_connect_args(dsn: str) -> dict[str, Any]:
-    """The ``connect_args`` that carry a DSN's libpq TLS parameters to asyncpg.
+    """The ``connect_args`` that carry a DSN's libpq parameters to asyncpg.
 
-    They travel as a DSN of their own, ``postgresql://?sslmode=…``, which
-    asyncpg parses the way libpq would -- ``sslrootcert`` and the rest
+    Those it can read travel as a DSN of their own, ``postgresql://?sslmode=…``,
+    which asyncpg parses the way libpq would -- ``sslrootcert`` and the rest
     included -- while host, user and database still come from the URL.
-    Empty when the DSN names its own driver or carries no TLS parameters.
+    ``connect_timeout`` becomes the keyword asyncpg has for it. Empty when the
+    DSN names its own driver or carries none of them.
+
+    Raises:
+        ConfigError: If the DSN asks for what asyncpg cannot do.
     """
     rewritten = _asyncpg_rewrite(dsn)
-    if rewritten is None or not rewritten[1]:
+    if rewritten is None:
         return {}
-    return {"dsn": "postgresql://?" + "&".join(rewritten[1])}
+    args: dict[str, Any] = {}
+    parsed: list[str] = []
+    for parameter in rewritten[1]:
+        name, _, value = parameter.partition("=")
+        if name == _CONNECT_TIMEOUT:
+            args["timeout"] = _connect_timeout(value)
+        elif name == _CHANNEL_BINDING:
+            _check_channel_binding(value)
+        else:
+            parsed.append(parameter)
+    if parsed:
+        args["dsn"] = "postgresql://?" + "&".join(parsed)
+    return args
+
+
+def _connect_timeout(value: str) -> int | None:
+    """``connect_timeout`` as asyncpg's ``timeout``: whole seconds, and None for libpq's "wait forever"."""
+    try:
+        seconds = int(value)
+    except ValueError as exc:
+        msg = f"The connection string's {_CONNECT_TIMEOUT} is {value!r}, not a whole number of seconds"
+        raise ConfigError(msg) from exc
+    return seconds if seconds > 0 else None
+
+
+def _check_channel_binding(value: str) -> None:
+    """Refuse ``channel_binding=require``, which asyncpg has no support for.
+
+    ``prefer`` and ``disable`` are both honoured by connecting without it.
+    ``require`` is a promise about the connection, so it is never dropped quietly.
+    """
+    if value in {"prefer", "disable"}:
+        return
+    msg = (
+        f"The connection string has {_CHANNEL_BINDING}={value}, and asyncpg does not support channel binding: "
+        "take the parameter out (sslmode=verify-full still checks the server), or install psycopg and name it, "
+        "postgresql+psycopg://"
+    )
+    raise ConfigError(msg)
 
 
 def _asyncpg_rewrite(dsn: str) -> tuple[str, list[str]] | None:
-    """Split a DSN the CLI will hand to asyncpg: the rest, and its TLS query parameters.
+    """Split a DSN the CLI will hand to asyncpg: the rest, and its libpq query parameters.
 
     None for a DSN that is not rewritten -- one naming its driver, or not a
     ``postgresql://`` URL at all. Parameters are split as written, never
@@ -194,11 +243,11 @@ def _asyncpg_rewrite(dsn: str) -> tuple[str, list[str]] | None:
     if not question:
         return rest, []
     kept: list[str] = []
-    tls: list[str] = []
+    libpq: list[str] = []
     for parameter in query.split("&"):
         name = parameter.partition("=")[0]
-        (tls if name in _LIBPQ_TLS_PARAMETERS else kept).append(parameter)
-    return (f"{base}?{'&'.join(kept)}" if kept else base), tls
+        (libpq if name in _LIBPQ_PARAMETERS else kept).append(parameter)
+    return (f"{base}?{'&'.join(kept)}" if kept else base), libpq
 
 
 def select_configs(document: PartitionsDocument, tables: tuple[str, ...]) -> tuple[TablePartitionConfig, ...]:

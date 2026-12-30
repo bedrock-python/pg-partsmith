@@ -69,10 +69,14 @@ arrive as files under `/run/secrets`.
 A DSN naming no driver (`postgresql://…`) is driven with asyncpg, which the `cli` extra
 installs. One that names its own (`postgresql+psycopg://…`) is left exactly as written.
 
-libpq's TLS parameters work in a DSN naming no driver the way psql reads them:
-`sslmode`, `sslrootcert`, `sslcert`, `sslkey`, `sslcrl`, `sslpassword`, `sslnegotiation`
-and the protocol-version bounds are handed to asyncpg to parse itself, so a DSN copied from
-a managed PostgreSQL console works unchanged:
+libpq's parameters work in a DSN naming no driver the way psql reads them, so one copied
+from psql or a managed PostgreSQL console works as it is: `sslmode`, `sslrootcert`,
+`sslcert`, `sslkey`, `sslcrl`, `sslpassword`, `sslnegotiation`, the protocol-version bounds,
+`application_name`, `options` and `connect_timeout`.
+
+The exception is `channel_binding=require`, which some consoles add: asyncpg does not
+support channel binding, so the command exits `4` and says so rather than connect without
+it. Take the parameter out, or install psycopg and write `postgresql+psycopg://`.
 
 ```bash
 export PG_PARTSMITH_DSN='postgresql://app:secret@db.example.com/app?sslmode=verify-full&sslrootcert=/etc/ssl/ca.pem'
