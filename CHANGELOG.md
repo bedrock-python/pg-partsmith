@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.11.4](https://github.com/bedrock-python/pg-partsmith/compare/pg-partsmith-v1.11.3...pg-partsmith-v1.11.4) (2026-12-30)
+
+
+### Bug Fixes
+
+* a drained queue keeps making partitions for the ids to come ([#173](https://github.com/bedrock-python/pg-partsmith/issues/173)) ([1960556](https://github.com/bedrock-python/pg-partsmith/commit/196055657030801e05036ae25d0246821737a827))
+* a DSN with application_name, connect_timeout or channel_binding connects ([#172](https://github.com/bedrock-python/pg-partsmith/issues/172)) ([e3667f1](https://github.com/bedrock-python/pg-partsmith/commit/e3667f15ac009f184006448bcff406289c99a280))
+
 ## 1.11.4 — a drained queue keeps its partitions coming, and more DSNs connect
 
 **A drained queue.** An integer key's cursor is `max(key)` by default, and a table with no
