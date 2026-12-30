@@ -87,11 +87,16 @@ class PartitionInspector:
                 continue
             if boundaries.cursor_source is CursorSource.NEWEST_MEMBER:
                 continue  # the planner reads it off the tree
+            by_sequence = boundaries.cursor_source is CursorSource.SEQUENCE
             value = self._metadata.get_key_high_water_mark(
-                config.qualified_name,
-                level.leading_column,
-                sequence=boundaries.cursor_source is CursorSource.SEQUENCE,
+                config.qualified_name, level.leading_column, sequence=by_sequence
             )
+            if value is None and not by_sequence:
+                # No rows is not the same as never written to: a queue that was just
+                # drained takes its next id from the sequence, far from the origin.
+                value = self._metadata.get_key_high_water_mark(
+                    config.qualified_name, level.leading_column, sequence=True
+                )
             if value is not None:
                 cursors[level.leading_column] = value
 
