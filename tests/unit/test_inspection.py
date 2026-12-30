@@ -463,6 +463,26 @@ async def test__context__empty_table__records_no_cursor(inspector: PartitionInsp
     assert context.cursors == {}
 
 
+async def test__context__drained_table__takes_the_cursor_from_the_sequence(
+    inspector: PartitionInspector, metadata: MagicMock
+) -> None:
+    # Arrange -- no rows left, and 4321 ids handed out
+    config = TablePartitionConfig(
+        table_name="queue", scheme=RangePartitioning(key="msg_id", boundaries=NumericBoundaries(step=1000))
+    )
+    metadata.get_key_high_water_mark.side_effect = [None, 4321]
+
+    # Act
+    context = await inspector.context(config, now=NOW)
+
+    # Assert
+    assert [call.kwargs for call in metadata.get_key_high_water_mark.await_args_list] == [
+        {"sequence": False},
+        {"sequence": True},
+    ]
+    assert context.cursors == {"msg_id": 4321}
+
+
 async def test__context__integer_axis_below_a_hash_root__is_still_read(
     inspector: PartitionInspector, metadata: MagicMock
 ) -> None:

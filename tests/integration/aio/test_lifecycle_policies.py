@@ -204,23 +204,42 @@ async def test__numeric_root__keep_behind__detaches_and_drops_windows_far_behind
 async def test__numeric_root__sequence_cursor__follows_the_sequence_not_the_surviving_rows(
     db_engine: AsyncEngine, queue: str
 ) -> None:
-    # Arrange: ids were handed out and consumed, leaving the table empty
+    # Arrange: ids were handed out and consumed, all but one old row
     config = queue_config(queue, step=1000, create_ahead=2, cursor_source=CursorSource.SEQUENCE)
     await run_maintenance(db_engine, config)
     await _fill_queue(db_engine, queue, 1500)
-    await exec_sql(db_engine, f'DELETE FROM "{queue}"')  # noqa: S608
+    await exec_sql(db_engine, f'DELETE FROM "{queue}" WHERE msg_id > 5')  # noqa: S608
 
     # Act
     result = await run_maintenance(db_engine, config)
     by_max_key = await run_maintenance(db_engine, queue_config(queue, step=1000, create_ahead=2))
 
-    # Assert: the sequence still says 1500; max(key) says empty
+    # Assert: the sequence still says 1500; max(key) says 5
     assert result.maintenance_plan is not None
     assert result.maintenance_plan.cursors == {"msg_id": 1500}
     assert [op.target for op in result.maintenance_plan.creates] == [f"public.{queue}__2000"]
     assert by_max_key.maintenance_plan is not None
-    assert by_max_key.maintenance_plan.cursors == {}
+    assert by_max_key.maintenance_plan.cursors == {"msg_id": 5}
     assert by_max_key.created_count == 0
+
+
+async def test__numeric_root__drained_queue__keeps_making_partitions_for_the_next_ids(
+    db_engine: AsyncEngine, queue: str
+) -> None:
+    # Arrange: the default cursor, and a queue that is always empty when maintenance runs
+    config = queue_config(queue, step=1000, create_ahead=2, distance=1000)
+    await run_maintenance(db_engine, config)
+
+    # Act: PostgreSQL refuses the batch when its partition is missing
+    for _ in range(6):
+        await _fill_queue(db_engine, queue, 900)
+        await exec_sql(db_engine, f'DELETE FROM "{queue}"')  # noqa: S608
+        result = await run_maintenance(db_engine, config)
+
+    # Assert
+    assert result.maintenance_plan is not None
+    assert result.maintenance_plan.cursors == {"msg_id": 5400}
+    assert set(await range_children_of(db_engine, queue)) == {f"{queue}__{n}" for n in (4000, 5000, 6000)}
 
 
 async def test__numeric_root__ensure_partitions_with_a_window__backfills_that_window(

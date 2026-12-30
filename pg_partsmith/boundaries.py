@@ -80,8 +80,9 @@ class CursorSource(StrEnum):
 
     Attributes:
         CLOCK: The wall clock, in the level's timezone.
-        MAX_KEY: ``max(key)`` over the table — always right, one index probe
-            per leaf.
+        MAX_KEY: ``max(key)`` over the table — one index probe per leaf. An
+            empty table answers with the key's serial/identity sequence, when
+            it has one that was used.
         SEQUENCE: The last value of the key's serial/identity sequence — one
             catalog read, right only for a key fed by that sequence.
         NEWEST_MEMBER: The newest partition the level already has — the

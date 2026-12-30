@@ -96,7 +96,12 @@ Windows are `[origin + k·step, origin + (k+1)·step)`, named after their start
 table — one index probe per leaf when the key is indexed, which a partition key nearly
 always is — or, with `CursorSource.SEQUENCE`, the last value of the key's serial or
 identity sequence: one catalog read, right only for a key fed by that sequence. An empty
-table's cursor is `origin`.
+table's cursor is the last value of that sequence too, and `origin` when the key has none
+or it was never used.
+
+Use `CursorSource.SEQUENCE` for a queue whose rows are deleted once they are processed.
+`max(key)` is the newest row that is *left*: one old job that never finishes, in a table
+otherwise empty, holds the cursor back, and the partitions the next ids need are not made.
 
 Retention on an integer axis is a count (`KeepNewest`) or a distance behind the cursor
 (`KeepBehind(distance)`, pg_partman's rule for id sets). Age-based rules never fire: an
