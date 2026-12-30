@@ -1084,6 +1084,82 @@ def test__time_boundaries__json_round_trip__reloads_zone_and_codec() -> None:
     assert reloaded.codec == EpochBoundaryCodec("seconds")
 
 
+# -- a midnight that happens twice ------------------------------------------------------------
+#
+# Havana sets the clocks back at 01:00 on 2 November 2025, so 00:00 comes at 04:00 UTC and
+# again at 05:00 UTC. PostgreSQL reads the literal '2025-11-02' as the second one.
+
+
+_HAVANA_DAYS = TimeBoundaries(granularity=PartitionGranularity.DAY, tz="America/Havana")
+
+
+def test__time_boundaries__midnight_happens_twice__day_starts_at_the_later_one() -> None:
+    # Arrange / Act
+    window = _HAVANA_DAYS.window_for(Period(year=2025, month=11, day=2))
+
+    # Assert
+    assert window.start.astimezone(UTC) == datetime(2025, 11, 2, 5, tzinfo=UTC)
+    assert window.end.astimezone(UTC) == datetime(2025, 11, 3, 5, tzinfo=UTC)
+    assert _HAVANA_DAYS.window_for(Period(year=2025, month=11, day=1)).end == window.start
+
+
+@pytest.mark.parametrize(
+    ("literal", "expected"),
+    [
+        ("2025-11-02 05:00:00+00", datetime(2025, 11, 2, 5, tzinfo=UTC)),
+        ("2025-11-02 00:00:00", datetime(2025, 11, 2, 5, tzinfo=UTC)),
+        ("2025-11-02", datetime(2025, 11, 2, 5, tzinfo=UTC)),
+        ("2025-03-09", datetime(2025, 3, 9, 5, tzinfo=UTC)),
+    ],
+    ids=["timestamptz", "timestamp", "date", "midnight-skipped"],
+)
+def test__time_boundaries__midnight_happens_twice__catalog_bound_reads_as_the_same_instant(
+    literal: str, expected: datetime
+) -> None:
+    # Arrange
+    window = _HAVANA_DAYS.window_at(expected)
+
+    # Act
+    decoded = _HAVANA_DAYS.decode(literal)
+
+    # Assert
+    assert decoded == expected
+    assert Window(decoded, window.end) == window
+    assert hash(Window(decoded, window.end.astimezone(UTC))) == hash(window)
+
+
+@pytest.mark.parametrize(
+    ("instant", "day"),
+    [
+        (datetime(2025, 11, 2, 3, 59, tzinfo=UTC), 1),
+        (datetime(2025, 11, 2, 4, 0, tzinfo=UTC), 1),
+        (datetime(2025, 11, 2, 4, 59, tzinfo=UTC), 1),
+        (datetime(2025, 11, 2, 5, 0, tzinfo=UTC), 2),
+    ],
+)
+def test__time_boundaries__between_the_two_midnights__still_the_old_day(instant: datetime, day: int) -> None:
+    # Arrange / Act -- 00:59 the first time round is routed to the partition of the day before
+    window = _HAVANA_DAYS.window_at(instant)
+
+    # Assert
+    assert window.token == Period(year=2025, month=11, day=day)
+    assert window.start.astimezone(UTC) <= instant < window.end.astimezone(UTC)
+
+
+def test__time_boundaries__midnight_happens_twice_with_a_codec__bound_stays_and_is_recognised() -> None:
+    # Arrange -- an encoded bound carries its own instant, so PostgreSQL has nothing to interpret
+    boundaries = TimeBoundaries(granularity=PartitionGranularity.DAY, tz="America/Havana", codec="epoch_seconds")
+    window = boundaries.window_for(Period(year=2025, month=11, day=2))
+
+    # Act
+    lower, upper = boundaries.literals(window)
+
+    # Assert
+    assert int(lower) == int(datetime(2025, 11, 2, 4, tzinfo=UTC).timestamp())
+    assert Window(boundaries.decode(lower), boundaries.decode(upper)) == window
+    assert boundaries.window_at(datetime(2025, 11, 2, 4, 30, tzinfo=UTC)) == window
+
+
 # -- NumericBoundaries ------------------------------------------------------------------------
 
 
@@ -1139,6 +1215,15 @@ def test__numeric_boundaries__shift__moves_by_whole_steps(offset: int, expected:
 
     # Act / Assert
     assert boundaries.shift(Window(200, 300), offset) == expected
+
+
+def test__numeric_boundaries__shift_from_a_finer_window__lands_on_the_grid() -> None:
+    # Arrange -- the last hundred of a table that was split by 100 before the step became 1000
+    boundaries = NumericBoundaries(step=1000)
+
+    # Act / Assert
+    assert boundaries.shift(Window(900, 1000), 1) == Window(1000, 2000)
+    assert boundaries.shift(Window(900, 1000), -1) == Window(-1000, 0)
 
 
 def test__numeric_boundaries__literals__are_plain_integers() -> None:

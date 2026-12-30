@@ -2164,6 +2164,38 @@ async def test__create_partition__relation_already_attached__fill_is_skipped(
     repo.attach_partition.assert_not_awaited()
 
 
+@pytest.mark.parametrize(
+    ("from_value", "to_value", "conflicts"),
+    [
+        ("2024-04-01 00:00:00+00", "2024-05-01 00:00:00+00", False),
+        ("2024-04-01 00:00:00", "2024-05-01 00:00:00", False),
+        ("2024-04-01 03:00:00+03", "2024-05-01 03:00:00+03", False),
+        ("2024-04-01 00:00:00+00", "2024-05-02 00:00:00+00", True),
+        ("MINVALUE", "2024-05-01 00:00:00+00", True),
+    ],
+)
+async def test__apply__already_attached__bounds_are_compared_as_instants(
+    executor: PlanExecutor,
+    repo: MagicMock,
+    metadata: MagicMock,
+    from_value: str,
+    to_value: str,
+    conflicts: bool,
+) -> None:
+    # Arrange -- the plan says '2024-04-01'; the catalog spells the instant out
+    repo.create_table_like.side_effect = PartitionAlreadyExistsError("events__2024_04")
+    metadata.is_partition_attached.return_value = True
+    metadata.get_partition_tree.return_value = PartitionNode(
+        name="events__2024_04", bounds=RangeBounds(from_value=from_value, to_value=to_value)
+    )
+
+    # Act
+    result = await executor.apply(_config(), _plan(_create_op()))
+
+    # Assert
+    assert bool(result.issues) is conflicts
+
+
 async def test__create_partition__relation_exists_detached__fill_runs_before_it_is_attached(
     executor: PlanExecutor, repo: MagicMock, metadata: MagicMock
 ) -> None:

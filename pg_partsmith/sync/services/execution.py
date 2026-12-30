@@ -270,7 +270,7 @@ class PlanExecutor:
             # a previous run stopped between creating it and attaching it, or
             # another worker created it since the plan was made.
             if self._metadata.is_partition_attached(op.parent_name, op.target):
-                self._require_planned_bounds(op.parent_name, op.target, op.bounds)
+                self._require_planned_bounds(config, op.parent_name, op.target, op.bounds, key_columns=op.key_columns)
                 logger.debug(
                     "Partition already attached (race with another worker)", extra={"partition_name": op.target}
                 )
@@ -557,7 +557,9 @@ class PlanExecutor:
                 if pg_sqlstate(exc) in ATTACH_CONFLICT_SQLSTATES:
                     self._restore_reconciled_rows(reconciled_from, partition_name, expected_oid, window, key_columns)
                     if self._metadata.is_partition_attached(parent_name, partition_name):
-                        self._require_planned_bounds(parent_name, partition_name, bounds)
+                        self._require_planned_bounds(
+                            config, parent_name, partition_name, bounds, key_columns=key_columns
+                        )
                         logger.debug(
                             "Partition already attached (race with another worker)",
                             extra={"partition_name": partition_name, "sqlstate": pg_sqlstate(exc)},
@@ -706,7 +708,15 @@ class PlanExecutor:
                 },
             )
 
-    def _require_planned_bounds(self, parent_name: str, partition_name: str, bounds: PartitionBounds) -> None:
+    def _require_planned_bounds(
+        self,
+        config: TablePartitionConfig,
+        parent_name: str,
+        partition_name: str,
+        bounds: PartitionBounds,
+        *,
+        key_columns: tuple[str, ...],
+    ) -> None:
         """A conflict is a lost race only when the relation owns the planned bounds.
 
         PostgreSQL reports the same SQLSTATE whether another worker just
@@ -714,7 +724,7 @@ class PlanExecutor:
         name. Only matching bounds make it benign.
         """
         existing = self._metadata.get_partition_tree(partition_name)
-        if existing is not None and existing.bounds == bounds:
+        if existing is not None and _same_bounds(config, key_columns, existing.bounds, bounds):
             return
         raise PartitionTopologyError(
             parent_name,
@@ -1010,6 +1020,23 @@ def _depth_of(config: TablePartitionConfig, parent_name: str) -> int:
         if index > 0 and level.progression is not None:
             return index
     return 0
+
+
+def _same_bounds(
+    config: TablePartitionConfig, key_columns: tuple[str, ...], actual: PartitionBounds | None, planned: PartitionBounds
+) -> bool:
+    """Whether two bounds describe one partition, however each of them is spelled.
+
+    A plan writes a month as ``'2026-08-01'`` and the catalog gives it back as
+    ``'2026-08-01 00:00:00+00'``, so the windows are compared, not the text.
+    """
+    if actual == planned:
+        return True
+    level = next((level for level in config.levels if level.key == key_columns), None)
+    if actual is None or not isinstance(level, RangePartitioning):
+        return False
+    window = level.window_of(planned)
+    return window is not None and window == level.window_of(actual)
 
 
 def _windows_of(children: tuple[CreatePartition, ...], level: object) -> dict[str, tuple[Window, ...]]:

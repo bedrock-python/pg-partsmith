@@ -115,10 +115,10 @@ class Window:
     def __eq__(self, other: object) -> bool:
         if not isinstance(other, Window):
             return NotImplemented
-        return bool(self.start == other.start and self.end == other.end)
+        return self._comparable() == other._comparable()
 
     def __hash__(self) -> int:
-        return hash((self.start, self.end))
+        return hash(self._comparable())
 
     def __lt__(self, other: Window) -> bool:
         return bool(self.start < other.start)
@@ -126,6 +126,20 @@ class Window:
     def overlaps(self, other: Window) -> bool:
         """True when the two windows share at least one position."""
         return bool(self.start < other.end and other.start < self.end)
+
+    def _comparable(self) -> tuple[Any, Any]:
+        """Both ends, aware instants in UTC.
+
+        Python never calls datetimes of two zones equal when one of them is a
+        repeated local time, whatever instants they stand for.
+        """
+        return _in_utc(self.start), _in_utc(self.end)
+
+
+def _in_utc(position: Any) -> Any:
+    if isinstance(position, datetime) and position.tzinfo is not None:
+        return position.astimezone(UTC)
+    return position
 
 
 @runtime_checkable
@@ -725,8 +739,12 @@ class NumericBoundaries(BaseModel):
         return Window(start=start, end=start + self.step)
 
     def shift(self, window: Window, offset: int) -> Window:
-        """Return the window ``offset`` steps away."""
-        start = int(window.start) + offset * self.step
+        """Return the window ``offset`` steps away from the one holding ``window``'s start.
+
+        ``window`` may be finer than the grid, when it was read from a partition
+        an earlier, smaller step left behind; the result is on the grid anyway.
+        """
+        start = int(self.window_at(window.start).start) + offset * self.step
         return Window(start=start, end=start + self.step)
 
     def literals(self, window: Window) -> tuple[str, str]:

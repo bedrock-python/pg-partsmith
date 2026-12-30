@@ -320,6 +320,55 @@ def test__timezone__berlin_calendar_over_a_clock_change__bounds_and_routing_foll
         engine.dispose()
 
 
+def test__timezone__havana_midnight_that_happens_twice__partitions_recognised_and_retired(
+    postgres_container: PostgresContainer,
+) -> None:
+    # Arrange — Havana goes back from 01:00 to 00:00 on 2 November 2025: that midnight comes at
+    # 04:00 UTC and again at 05:00 UTC, and PostgreSQL takes the literal for the second one.
+    engine = _create_sync_engine(postgres_container, session_timezone="America/Los_Angeles")
+
+    table_relname = f"tz_events_{uuid4().hex[:8]}"
+    parent = qualify("public", table_relname)
+    config = TablePartitionConfig(
+        schema="public",
+        table_name=table_relname,
+        partition_column="created_at",
+        granularity=PartitionGranularity.DAY,
+        tz=ZoneInfo("America/Havana"),
+        create_ahead_count=3,
+        retention_count=2,
+    )
+
+    try:
+        _create_parent_table(engine, parent)
+        repo = PostgresPartitionRepository(engine, ddl_timezone="America/Havana")
+        service = PartitionLifecycleService(repo, PostgresMetadataProvider(engine), PostgresAdvisoryLockManager(engine))
+
+        # Act — the day before the clocks move, twice
+        with freezegun.freeze_time("2025-11-01 12:00:00"):
+            first = service.maintain(config)
+            again = service.maintain(config)
+
+        # Assert — the second run finds every partition the first one made
+        assert first.created_count == 3
+        assert "2025-11-02 05:00:00+00" in _partition_bound_expr(engine, f"{parent}__2025_11_02")
+        assert again.created_count == 0
+        assert again.issues == ()
+
+        # Act — the day before the change has aged out
+        with freezegun.freeze_time("2025-11-03 12:00:00"):
+            later = service.maintain(config)
+
+        # Assert
+        assert later.detached_count == 1
+        assert later.issues == ()
+    finally:
+        with engine.begin() as conn:
+            conn.execute(text(f"DROP TABLE IF EXISTS {parent} CASCADE"))
+            conn.execute(text(f"DROP TABLE IF EXISTS {parent}__2025_11_01"))
+        engine.dispose()
+
+
 def test__timezone__mismatched_pair__planning_is_refused(
     postgres_container: PostgresContainer,
 ) -> None:

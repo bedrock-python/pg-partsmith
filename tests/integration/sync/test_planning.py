@@ -243,6 +243,25 @@ def test__apply__of_a_plan_made_earlier__executes_it_under_the_lock(sync_db_engi
     assert is_attached(sync_db_engine, f"{table}__2026_09")
 
 
+def test__apply__the_same_plan_again__finds_its_partitions_and_reports_nothing(
+    sync_db_engine: Engine, table: str
+) -> None:
+    # Arrange
+    config = monthly_config(table, create_ahead=2, retention=12)
+    service = make_service(sync_db_engine)
+    with freezegun.freeze_time(NOW):
+        plan = service.plan(config)
+    first = service.apply(config, plan)
+
+    # Act
+    again = service.apply(config, plan)
+
+    # Assert
+    assert first.created_count == 2
+    assert again.created_count == 0
+    assert again.issues == ()
+
+
 def test__plan__json_dump__round_trips_through_model_validate(sync_db_engine: Engine, table: str) -> None:
     # Arrange: a plan with a creation, a detach, a same-run drop and a finding
     config = monthly_config(table, create_ahead=1, retention=1)

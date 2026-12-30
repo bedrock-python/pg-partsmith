@@ -211,6 +211,16 @@ def _split_top_level(values: str) -> list[str]:
     return [p for p in (part.strip() for part in parts) if p]
 
 
+def local_instant(local: datetime, tz: tzinfo) -> datetime:
+    """The moment a time without an offset stands for in ``tz``, read the way PostgreSQL reads it.
+
+    Where the clocks go back, a local time can happen twice. PostgreSQL takes
+    the later one, in standard time; Python takes the earlier one by default.
+    """
+    earlier, later = local.replace(tzinfo=tz, fold=0), local.replace(tzinfo=tz, fold=1)
+    return later if later.astimezone(UTC) > earlier.astimezone(UTC) else earlier
+
+
 def parse_boundary_literal(value: str | None, boundary_tz: tzinfo) -> datetime | None:
     """Parse a timestamp partition boundary into a UTC instant.
 
@@ -236,7 +246,7 @@ def parse_boundary_literal(value: str | None, boundary_tz: tzinfo) -> datetime |
 
     if _DATE_ONLY_PATTERN.fullmatch(v):
         try:
-            return datetime.fromisoformat(v).replace(tzinfo=boundary_tz).astimezone(UTC)
+            return local_instant(datetime.fromisoformat(v), boundary_tz).astimezone(UTC)
         except ValueError:
             return None
 
@@ -248,7 +258,7 @@ def parse_boundary_literal(value: str | None, boundary_tz: tzinfo) -> datetime |
         return None
 
     if parsed.tzinfo is None:
-        return parsed.replace(tzinfo=boundary_tz).astimezone(UTC)
+        return local_instant(parsed, boundary_tz).astimezone(UTC)
     return parsed.astimezone(UTC)
 
 

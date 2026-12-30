@@ -2211,6 +2211,22 @@ def test__plan_maintenance__orphan_whose_window_is_attached_already__not_reattac
     assert _targets(plan.drops) == [f"{ROOT}__2026_05"]
 
 
+def test__plan_maintenance__orphan_whose_window_is_partly_covered__kept_and_reported() -> None:
+    # Arrange: retention wants May back, but a day of May is attached on its own.
+    config = _config(lifecycle=_policy(retention=KeepNewest(count=12), drop=DropAfter()))
+    day = _range_child("may_10", "2026-05-10", "2026-05-11", oid=5)
+    orphan = _orphan("events__2026_05", oid=55, detached_at=NOW - timedelta(days=30))
+
+    # Act
+    plan = _plan(config, _root(day, _month(2026, 8, oid=8)), orphans=(orphan,))
+
+    # Assert
+    assert plan.is_noop
+    assert _reasons(plan) == [FindingReason.RANGE_OVERLAP]
+    assert plan.findings[0].partition_name == f"{ROOT}__2026_05"
+    assert f"{ROOT}__may_10 already covers" in plan.findings[0].detail
+
+
 def test__plan_maintenance__orphan_off_the_grid__never_reattached() -> None:
     # Arrange: a daily orphan left by an earlier finer config, inside retention.
     config = _config(lifecycle=_policy(retention=KeepNewest(count=12), drop=DropAfter()))
@@ -2643,6 +2659,28 @@ def test__plan_maintenance__integer_axis__orphan_named_by_its_start__reattached(
     # Assert
     assert plan.attaches[0].bounds == RangeBounds(from_value="500000", to_value="600000")
     assert plan.creates == ()
+
+
+def test__plan_maintenance__step_was_raised__next_window_is_on_the_new_grid() -> None:
+    # Arrange: a hundred thousand ids per partition before, a million now; the newest is full.
+    config = _config(
+        _range_level(key="msg_id", boundaries=NumericBoundaries(step=1_000_000)),
+        table_name="queue",
+        lifecycle=_policy(creation=CreateNextIf(when=SizeAbove(bytes=100))),
+    )
+    newest = PartitionNode(
+        name="public.queue__900000",
+        parent_name="public.queue",
+        bounds=RangeBounds(from_value="900000", to_value="1000000"),
+        facts=PartitionFacts(size_bytes=500),
+    )
+    root = _root(newest, name="public.queue", columns=("msg_id",))
+
+    # Act
+    plan = _plan(config, root, context=_context(cursors={"msg_id": 950_000}))
+
+    # Assert
+    assert [c.bounds for c in plan.creates] == [RangeBounds(from_value="1000000", to_value="2000000")]
 
 
 def test__plan_maintenance__integer_axis__partition_off_the_step_grid__unmanaged() -> None:
