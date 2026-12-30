@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## 1.11.3 — planned windows line up with the partitions that exist
 
-Three cases in which the planner worked with a window that did not match the table.
+Four cases in which a planned window and the partition that holds it were not matched up.
 
 **A midnight the clocks move over.** This concerns daily calendars in zones that change
 their clocks at midnight: `Africa/Cairo`, `America/Havana`, `America/Santiago`,
@@ -28,6 +28,12 @@ have raised the step.
 **A detached partition whose window is partly taken.** When retention grew and wanted a
 detached partition back, but another partition already covered part of its window, every run
 tried to attach it and failed. It is now reported as `range_overlap` and kept detached.
+
+**A plan applied twice.** When a partition of the plan was attached already, because the
+plan had been applied before or another worker was faster, its bounds were compared as text.
+On a `timestamptz` or `timestamp` key a plan says `'2026-08-01'` and the catalog
+`'2026-08-01 00:00:00+00'`, so the run reported `name_unusable` for its own partition. The
+instants are compared now.
 
 ## [1.11.2](https://github.com/bedrock-python/pg-partsmith/compare/pg-partsmith-v1.11.1...pg-partsmith-v1.11.2) (2026-12-29)
 
