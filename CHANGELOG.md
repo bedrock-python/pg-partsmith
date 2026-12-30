@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.11.3](https://github.com/bedrock-python/pg-partsmith/compare/pg-partsmith-v1.11.2...pg-partsmith-v1.11.3) (2026-12-30)
+
+
+### Bug Fixes
+
+* planned windows line up with the partitions that exist ([#170](https://github.com/bedrock-python/pg-partsmith/issues/170)) ([db07f77](https://github.com/bedrock-python/pg-partsmith/commit/db07f77f8e9ea7b0066ae25abe6920538a348539))
+
 ## 1.11.3 — planned windows line up with the partitions that exist
 
 Four cases in which a planned window and the partition that holds it were not matched up.
